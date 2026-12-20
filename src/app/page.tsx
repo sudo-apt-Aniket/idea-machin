@@ -147,7 +147,7 @@ export default function Home() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <button className="btn justify-between sm:min-w-[150px]" onClick={() => setIssueMenu((v) => !v)}>
-              <span className="max-w-[120px] truncate sm:max-w-[150px]">{gen.id === "sample" ? "Sample issue" : gen.pack.workingTitle}</span>
+              <span className="max-w-[96px] truncate sm:max-w-[150px]">{gen.id === "sample" ? "Sample issue" : gen.pack.workingTitle}</span>
               <Caret />
             </button>
             <AnimatePresence>
@@ -220,7 +220,7 @@ export default function Home() {
           <BriefPanel ref={topicRef} draft={draft} setDraft={setDraft} onSubmit={generate} loading={busy === "all"} error={error} />
         </motion.section>
 
-        <section className="relative h-[88vh] min-h-0 flex-1 lg:h-auto">
+        <section className="relative h-[88vh] shrink-0 lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
           <Zine gen={gen} index={index} setIndex={setIndex} busy={busy} regen={regen} update={update} />
         </section>
       </main>

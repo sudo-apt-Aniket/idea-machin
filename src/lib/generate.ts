@@ -131,6 +131,7 @@ export async function generatePack(brief: Brief, apiKey?: string): Promise<Gener
     return { data: normalise(data), demo: false, model };
   } catch (err) {
     if (isCredentialProblem(err)) {
+      if (apiKey) throw new GenerationError("Your Gemini key was rejected. Check it in Settings, or remove it to use the studio key.", 401);
       return { data: demoPack(brief), demo: true, model: "demo", reason: "No AI credentials configured — showing demo output." };
     }
     throw toGenerationError(err);
@@ -161,6 +162,7 @@ ${JSON.stringify(previous, null, 2)}`,
     return { data: normalise(data as Partial<Pack>), demo: false, model };
   } catch (err) {
     if (isCredentialProblem(err)) {
+      if (apiKey) throw new GenerationError("Your Gemini key was rejected. Check it in Settings, or remove it to use the studio key.", 401);
       const fresh = demoPack({ ...brief, topic: brief.topic + " " + Date.now() });
       return {
         data: Object.fromEntries(fields.map((f) => [f, fresh[f]])) as Partial<Pack>,

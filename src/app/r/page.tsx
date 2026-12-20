@@ -18,11 +18,25 @@ const rise: Variants = {
  * Release page: a one-page site for a song or short film. The whole release is
  * compressed into the URL hash, so the link itself is the page (no database).
  */
+/** The story part of a YouTube description: stop at credits or timestamps, drop [placeholder] lines. */
+function aboutText(description: string) {
+  const out: string[] = [];
+  for (const line of description.split("\n")) {
+    const t = line.trim();
+    if (/^credits\b/i.test(t) || /^\d{1,2}:\d{2}/.test(t)) break;
+    if (/\[[^\]]+\]/.test(t)) continue;
+    out.push(line);
+  }
+  return out.join("\n").trim();
+}
+
 export default function ReleasePage() {
   const [gen, setGen] = useState<Generation | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    const onHash = () => location.reload();
+    window.addEventListener("hashchange", onHash);
     Promise.resolve(location.hash.slice(1))
       .then((code) => {
         if (!code) throw new Error("empty");
@@ -33,6 +47,7 @@ export default function ReleasePage() {
         document.title = `${g.pack.workingTitle} — ${g.brief.artist || "New release"}`;
       })
       .catch(() => setFailed(true));
+    return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
   if (failed)
@@ -136,7 +151,7 @@ export default function ReleasePage() {
               <h2 className="border-b pb-2 text-[11px] font-semibold uppercase tracking-[0.2em]" style={{ borderColor: `${bg}33`, color: accent }}>
                 About
               </h2>
-              <p className="mt-3 whitespace-pre-wrap text-[15px] leading-relaxed opacity-85">{p.description.split("\n\nCREDITS")[0]}</p>
+              <p className="mt-3 whitespace-pre-wrap text-[15px] leading-relaxed opacity-85">{aboutText(p.description)}</p>
             </motion.section>
 
             {credits.length > 0 && (

@@ -171,7 +171,7 @@ export function CoverPage({ gen, n, total, go }: PageProps) {
         className="absolute right-[8%] top-[46%] w-[31%] rounded-[14px] border-[3px] border-black bg-[#121211] p-[2.2%] text-white shadow-2xl"
       >
         <div className="mx-auto mb-1.5 h-1 w-8 rounded-full bg-white/20" />
-        <div className="text-[7px] font-semibold tracking-wide text-white/70">▶ YOUTUBE · NEW</div>
+        <div className="text-[7px] font-semibold tracking-wide text-white/70">▶ {({ youtube: "YOUTUBE", shorts: "YOUTUBE SHORTS", tiktok: "TIKTOK / REELS" } as const)[gen.brief.platform]} · NEW</div>
         <div className="mt-1.5 overflow-hidden rounded-[3px]">
           <ThumbnailMock gen={gen} text={p.thumbnailTexts[0] ?? ""} />
         </div>
@@ -533,7 +533,13 @@ export function ReleasePage({ gen, n, total, update }: PageProps) {
     if (!cardRef.current) return;
     setExporting(true);
     try {
-      const url = await toPng(cardRef.current, { pixelRatio: 1080 / cardRef.current.offsetWidth, cacheBust: true });
+      const url = await toPng(cardRef.current, {
+        pixelRatio: 1080 / cardRef.current.offsetWidth,
+        cacheBust: true,
+        backgroundColor: gen.pack.palette[0],
+        // The CSS grain overlay doesn't survive rasterising (it turns into a grey film), so leave it out.
+        filter: (node) => !(node instanceof HTMLElement && node.hasAttribute("data-export-skip")),
+      });
       const a = document.createElement("a");
       a.href = url;
       a.download = `${slugify(gen.pack.workingTitle)}-release-card.png`;

@@ -23,6 +23,7 @@ export const CoverArt = forwardRef<HTMLDivElement, { gen: Generation; className?
     >
       {/* grain */}
       <div
+        data-export-skip
         className="absolute inset-0 opacity-60 mix-blend-multiply"
         style={{
           backgroundImage:
