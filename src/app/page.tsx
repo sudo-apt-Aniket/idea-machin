@@ -1,69 +1,261 @@
-import Image from "next/image";
+"use client";
+
+import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import type { Generation, Pack, SectionKey } from "@/lib/schema";
+import { SAMPLE } from "@/lib/sample";
+import { loadHistory, loadUserKey, newId, saveHistory, saveUserKey, upsertGeneration } from "@/lib/storage";
+import { BriefPanel, EMPTY_BRIEF, type BriefDraft } from "@/components/BriefPanel";
+import { Zine } from "@/components/Zine";
+import { HistoryDrawer, SettingsDialog } from "@/components/Drawers";
+import { Toaster, toast } from "@/components/ui";
+import { Caret, Clock, Pencil, Plus, Spark } from "@/components/icons";
+
+type ApiOk<T> = { data: T; demo: boolean; reason?: string; model: string; ms: number };
+
+async function callApi<T>(body: unknown, userKey: string): Promise<ApiOk<T>> {
+  const res = await fetch("/api/generate", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(userKey ? { "x-user-api-key": userKey } : {}) },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({ error: "The server sent a bad response." }));
+  if (!res.ok) throw new Error(json.error ?? `Request failed (${res.status})`);
+  return json as ApiOk<T>;
+}
 
 export default function Home() {
+  const [history, setHistory] = useState<Generation[]>([]);
+  const [gen, setGen] = useState<Generation>(SAMPLE);
+  const [index, setIndex] = useState(0);
+  const [busy, setBusy] = useState<SectionKey | "all" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<BriefDraft>(EMPTY_BRIEF);
+  const [userKey, setUserKeyState] = useState("");
+  const [lastModel, setLastModel] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [issueMenu, setIssueMenu] = useState(false);
+  const topicRef = useRef<HTMLTextAreaElement>(null);
+
+  // Restore saved work after mount (localStorage is browser-only).
+  useEffect(() => {
+    // localStorage only exists in the browser, so this has to run after hydration.
+    /* eslint-disable react-hooks/set-state-in-effect */
+    const h = loadHistory();
+    setHistory(h);
+    setUserKeyState(loadUserKey());
+    if (h[0]) {
+      setGen(h[0]);
+      setDraft({ ...EMPTY_BRIEF, ...h[0].brief });
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  const persist = (g: Generation) => {
+    if (g.id === "sample") return;
+    setHistory((h) => {
+      const next = upsertGeneration(h, g);
+      saveHistory(next);
+      return next;
+    });
+  };
+
+  const update = (g: Generation) => {
+    setGen(g);
+    persist(g);
+  };
+
+  async function generate() {
+    setError(null);
+    setBusy("all");
+    setIndex(0);
+    try {
+      const r = await callApi<Pack>({ brief: draft }, userKey);
+      const g: Generation = {
+        id: newId(),
+        createdAt: Date.now(),
+        brief: { ...draft },
+        pack: r.data,
+        demo: r.demo,
+        credits: draft.artist ? [{ role: draft.kind === "song" ? "Music" : "Director", name: draft.artist }] : [],
+        links: [],
+        videoUrl: "",
+      };
+      setGen(g);
+      persist(g);
+      setLastModel(`${r.model} · ${(r.ms / 1000).toFixed(1)}s`);
+      toast(r.demo ? "Demo issue printed (no AI key set)" : `Issue printed in ${(r.ms / 1000).toFixed(1)}s`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function regen(section: SectionKey) {
+    if (busy) return;
+    setBusy(section);
+    try {
+      const r = await callApi<Partial<Pack>>({ brief: gen.brief, section, current: gen.pack }, userKey);
+      update({ ...gen, pack: { ...gen.pack, ...r.data }, demo: gen.demo || r.demo });
+      setLastModel(`${r.model} · ${(r.ms / 1000).toFixed(1)}s`);
+      toast("Section rewritten");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not regenerate");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function openGen(g: Generation) {
+    setGen(g);
+    setDraft({ ...EMPTY_BRIEF, ...g.brief });
+    setIndex(0);
+    setHistoryOpen(false);
+    setIssueMenu(false);
+  }
+
+  function newBrief() {
+    setDraft(EMPTY_BRIEF);
+    setError(null);
+    topicRef.current?.focus();
+    topicRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  const issues = [...history.slice(0, 8), SAMPLE];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="flex min-h-screen flex-col lg:h-screen">
+      <Toaster />
+
+      {/* Header, modelled on the reference: wordmark, subtitle, issue picker and square tool buttons */}
+      <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-8">
+        <div>
+          <div className="flex items-baseline gap-2.5">
+            <motion.span initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} className="self-center text-accent">
+              <Spark size={18} />
+            </motion.span>
+            <h1 className="text-[1.35rem] font-semibold tracking-[-0.03em]">Idea Machine</h1>
+            <span className="text-[0.95rem] text-[#cfcdc7]">Studio launch packs</span>
+          </div>
+          <p className="mt-1 text-[0.85rem] text-muted">
+            Type a song or film idea. Get titles, a description, hashtags, thumbnail prompts and a release page, bound as one issue.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <button className="btn justify-between sm:min-w-[150px]" onClick={() => setIssueMenu((v) => !v)}>
+              <span className="max-w-[120px] truncate sm:max-w-[150px]">{gen.id === "sample" ? "Sample issue" : gen.pack.workingTitle}</span>
+              <Caret />
+            </button>
+            <AnimatePresence>
+              {issueMenu && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setIssueMenu(false)} />
+                  <motion.ul
+                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                    transition={{ duration: 0.14 }}
+                    className="absolute right-0 top-full z-40 mt-1.5 w-64 overflow-hidden rounded-[5px] border border-line bg-panel py-1 shadow-2xl"
+                  >
+                    {issues.map((g) => (
+                      <li key={g.id}>
+                        <button
+                          onClick={() => openGen(g)}
+                          className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] hover:bg-panel-2 ${g.id === gen.id ? "text-accent" : ""}`}
+                        >
+                          <span className="h-3 w-3 shrink-0" style={{ background: g.pack.palette[1] }} />
+                          <span className="truncate">{g.id === "sample" ? "Sample issue · Neon Monsoon" : g.pack.workingTitle}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </motion.ul>
+                </>
+              )}
+            </AnimatePresence>
+          </div>
+          <button className="btn btn-square btn-accent" onClick={newBrief} title="Write a new brief" aria-label="Write a new brief">
+            <Pencil />
+          </button>
+          <button
+            className="btn btn-square"
+            onClick={() => {
+              setGen(SAMPLE);
+              newBrief();
+              setIndex(0);
+            }}
+            title="New issue"
+            aria-label="New issue"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            <Plus />
+          </button>
+          <button className="btn btn-square relative" onClick={() => setHistoryOpen(true)} title="History" aria-label="History">
+            <Clock />
+            {history.length > 0 && (
+              <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[9px] text-white">
+                {history.length}
+              </span>
+            )}
+          </button>
+          <button className="btn btn-square" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings">
+            <Spark />
+          </button>
         </div>
+      </header>
+
+      <main className="flex min-h-0 flex-1 flex-col gap-4 px-5 pt-5 sm:px-8 lg:flex-row">
+        <motion.section
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ type: "spring", stiffness: 200, damping: 26 }}
+          className="dark-scroll shrink-0 overflow-y-auto rounded-[6px] border border-line bg-panel p-5 lg:mb-5 lg:w-[360px]"
+        >
+          <div className="mb-4 flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">The brief</span>
+            {gen.demo && gen.id !== "sample" && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] text-accent">demo mode</span>}
+          </div>
+          <BriefPanel ref={topicRef} draft={draft} setDraft={setDraft} onSubmit={generate} loading={busy === "all"} error={error} />
+        </motion.section>
+
+        <section className="relative h-[88vh] min-h-0 flex-1 lg:h-auto">
+          <Zine gen={gen} index={index} setIndex={setIndex} busy={busy} regen={regen} update={update} />
+        </section>
       </main>
+
+      <HistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        items={history}
+        currentId={gen.id}
+        onPick={openGen}
+        onDelete={(id) =>
+          setHistory((h) => {
+            const next = h.filter((g) => g.id !== id);
+            saveHistory(next);
+            return next;
+          })
+        }
+        onClear={() => {
+          setHistory([]);
+          saveHistory([]);
+          toast("History cleared");
+        }}
+      />
+      <SettingsDialog
+        key={String(settingsOpen)}
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        userKey={userKey}
+        setUserKey={(k) => {
+          setUserKeyState(k);
+          saveUserKey(k);
+          toast(k ? "Key saved in this browser" : "Key removed");
+        }}
+        lastModel={lastModel}
+      />
     </div>
   );
 }
