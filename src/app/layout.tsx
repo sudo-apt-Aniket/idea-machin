@@ -12,10 +12,29 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_URL = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : "https://idea-machin.vercel.app";
+
+const DESCRIPTION =
+  "Type a song or short-film idea, get YouTube titles, a description, hashtags, thumbnail prompts and a shareable release page.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Idea Machine — YouTube launch packs for AI songs & films",
-  description:
-    "Type a song or short-film idea, get YouTube titles, a description, hashtags, thumbnail prompts and a shareable release page.",
+  description: DESCRIPTION,
+  openGraph: {
+    title: "Idea Machine — YouTube launch packs for AI songs & films",
+    description: DESCRIPTION,
+    url: "/",
+    siteName: "Idea Machine",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Idea Machine — YouTube launch packs for AI songs & films",
+    description: DESCRIPTION,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
